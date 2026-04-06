@@ -790,6 +790,31 @@ public class DataCenterServiceImpl implements DataCenterService {
             return null;
         }
         
+        // 处理对象类型，将其转换为字符串
+        if (!(value instanceof String) && !(value instanceof Number) && !(value instanceof java.util.Date)) {
+            // 检查是否是序列化的对象（Java序列化的魔数是 \xAC\xED\x00\x05）
+            if (value.toString().contains("\u00ac\u00ed\u0000\u0005")) {
+                // 如果是序列化对象，返回空字符串或null
+                return isInsert ? "" : null;
+            }
+            
+            // 尝试将复杂对象转换为JSON字符串
+            try {
+                com.alibaba.fastjson.JSONObject jsonObject = new com.alibaba.fastjson.JSONObject();
+                if (value instanceof java.util.Map) {
+                    return com.alibaba.fastjson.JSON.toJSONString(value);
+                } else if (value instanceof java.util.List) {
+                    return com.alibaba.fastjson.JSON.toJSONString(value);
+                } else {
+                    // 其他对象类型，尝试转换为字符串
+                    return value.toString();
+                }
+            } catch (Exception e) {
+                // 如果转换失败，返回空字符串或null
+                return isInsert ? "" : null;
+            }
+        }
+        
         String strValue = value.toString();
         
         if (strValue.trim().isEmpty()) {

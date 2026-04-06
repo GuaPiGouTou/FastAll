@@ -287,7 +287,7 @@
               <template #default="{ row }">
                 <div class="cell-wrapper" :class="{ 'primary-cell': index === 0 }">
                   <div v-if="col.uiType === 'Select'" class="cell-tag">
-                    <span v-if="row[col.prop]" class="noco-tag" :style="getColorHash(row[col.prop])">
+                    <span v-if="row[col.prop] && row[col.prop] !== '[]'" class="noco-tag" :style="getColorHash(row[col.prop])">
                       {{ row[col.prop] }}
                     </span>
                   </div>
@@ -301,14 +301,51 @@
                   </div>
 
                   <div v-else-if="col.uiType === 'URL'" class="cell-link">
-                    <a :href="row[col.prop]" target="_blank" v-if="row[col.prop]">{{ row[col.prop] }}</a>
+                    <a :href="row[col.prop]" target="_blank" v-if="row[col.prop] && row[col.prop] !== '[]'">{{ row[col.prop] }}</a>
                   </div>
 
                   <span v-else-if="col.uiType === 'Currency'" style="font-family: monospace; color:#16a34a;">
-                    {{ row[col.prop] ? '¥ ' + row[col.prop] : '-' }}
+                    {{ row[col.prop] && row[col.prop] !== '[]' ? '¥ ' + row[col.prop] : '-' }}
                   </span>
 
-                  <span v-else class="cell-text">{{ row[col.prop] }}</span>
+                  <span v-else class="cell-text">{{ row[col.prop] === '[]' ? '' : row[col.prop] }}</span>
+                </div>
+              </template>
+            </el-table-column>
+            
+            <!-- 处理附件类型的列 -->
+            <el-table-column v-else :prop="col.prop" :width="col.width || 180" resizable show-overflow-tooltip>
+              <template #header>
+                <div class="custom-header">
+                  <el-icon class="header-icon"><Paperclip /></el-icon>
+                  <span class="header-title" :title="col.label">{{ col.label }}</span>
+                  <el-dropdown trigger="click" class="header-menu" @command="(cmd) => handleColumnCommand(cmd, col)">
+                    <span class="header-trigger"><el-icon><ArrowDown /></el-icon></span>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item command="edit"><el-icon><EditPen /></el-icon> 编辑字段</el-dropdown-item>
+                        <el-dropdown-item v-if="col.prop !== 'id'" command="delete" style="color:#f56c6c" divided><el-icon><Delete /></el-icon> 删除字段</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
+              </template>
+
+              <template #default="{ row }">
+                <div class="cell-wrapper">
+                  <div v-if="Array.isArray(row[col.prop]) && row[col.prop].length > 0" class="attachment-list">
+                    <el-button type="text" size="small" @click="openAttachmentListDialog(row)">
+                      <el-icon class="file-icon"><Document /></el-icon>
+                      {{ row[col.prop].length }} 个文件
+                    </el-button>
+                  </div>
+                  <div v-else-if="row[col.prop] && row[col.prop] !== '[]'" class="attachment-item">
+                    <el-button type="text" size="small" @click="openAttachmentListDialog(row)">
+                      <el-icon class="file-icon"><Document /></el-icon>
+                      1 个文件
+                    </el-button>
+                  </div>
+                  <div v-else class="empty-attachment">无附件</div>
                 </div>
               </template>
             </el-table-column>
@@ -674,7 +711,7 @@
       width="600px"
     >
       <div class="attachment-list-dialog">
-        <div v-if="currentAttachmentFiles.length === 0" class="no-attachments">
+        <div v-if="Object.keys(currentAttachmentFiles).length === 0" class="no-attachments">
           <el-icon size="48" color="#c0c4cc"><Paperclip /></el-icon>
           <div class="no-attachments-text">该记录无附件</div>
         </div>
@@ -882,17 +919,63 @@ const getFileUrl = (fileName) => {
 
 const getFileName = (fileName) => {
   if (!fileName) return ''
-  return fileName.split('/').pop()
+  if (typeof fileName === 'string') {
+    return fileName.split('/').pop()
+  } else if (typeof fileName === 'object') {
+    // 如果是对象，尝试获取文件名属性
+    if (fileName.name) {
+      return fileName.name
+    } else if (fileName.url) {
+      return fileName.url.split('/').pop()
+    }
+  }
+  // 如果都不是，返回空字符串
+  return ''
 }
 
 const downloadFile = (fileName) => {
   if (!fileName) return
-  window.open(fileName, '_blank')
+  let url = fileName
+  if (typeof fileName === 'object') {
+    // 如果是对象，尝试获取 URL 属性
+    if (fileName.url) {
+      url = fileName.url
+    } else if (fileName.path) {
+      url = fileName.path
+    }
+  }
+  window.open(url, '_blank')
 }
 
-const isImage = (fileName) => /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(fileName)
+const isImage = (fileName) => {
+  if (!fileName) return false
+  if (typeof fileName === 'string') {
+    return /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(fileName)
+  } else if (typeof fileName === 'object') {
+    // 如果是对象，尝试获取文件名属性
+    if (fileName.name) {
+      return /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(fileName.name)
+    } else if (fileName.url) {
+      return /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(fileName.url)
+    }
+  }
+  return false
+}
 
-const isVideo = (fileName) => /\.(mp4|avi|mov|wmv|flv|mkv)$/i.test(fileName)
+const isVideo = (fileName) => {
+  if (!fileName) return false
+  if (typeof fileName === 'string') {
+    return /\.(mp4|avi|mov|wmv|flv|mkv)$/i.test(fileName)
+  } else if (typeof fileName === 'object') {
+    // 如果是对象，尝试获取文件名属性
+    if (fileName.name) {
+      return /\.(mp4|avi|mov|wmv|flv|mkv)$/i.test(fileName.name)
+    } else if (fileName.url) {
+      return /\.(mp4|avi|mov|wmv|flv|mkv)$/i.test(fileName.url)
+    }
+  }
+  return false
+}
 
 // 附件列表相关方法
 const getAttachmentCount = (row) => {
@@ -935,13 +1018,22 @@ const getFieldLabel = (prop) => {
 }
 
 const previewFile = (fileUrl) => {
-  if (isImage(fileUrl)) {
-    window.open(fileUrl, '_blank')
-  } else if (isVideo(fileUrl)) {
+  let url = fileUrl
+  if (typeof fileUrl === 'object') {
+    // 如果是对象，尝试获取 URL 属性
+    if (fileUrl.url) {
+      url = fileUrl.url
+    } else if (fileUrl.path) {
+      url = fileUrl.path
+    }
+  }
+  if (isImage(url)) {
+    window.open(url, '_blank')
+  } else if (isVideo(url)) {
     // 视频文件也在新窗口打开预览
-    window.open(fileUrl, '_blank')
+    window.open(url, '_blank')
   } else {
-    downloadFile(fileUrl)
+    downloadFile(url)
   }
 }
 
@@ -1203,7 +1295,36 @@ const loadViewTableData = async () => {
       } else if (data.data && data.data.length > 0) {
         Object.keys(data.data[0]).forEach(key => viewTableColumns.value.push({ prop: key, label: key, uiType: 'Input', visible: true }))
       }
-      viewTableData.value = data.data || []
+      // 处理附件字段，将字符串解析为数组
+      const processedData = (data.data || []).map(row => {
+        const processedRow = { ...row }
+        viewTableColumns.value.forEach(col => {
+          if (col.uiType === 'Attachment' && processedRow[col.prop]) {
+            try {
+              if (typeof processedRow[col.prop] === 'string') {
+                // 尝试将字符串解析为数组
+                if (processedRow[col.prop].startsWith('[')) {
+                  processedRow[col.prop] = JSON.parse(processedRow[col.prop])
+                } else if (processedRow[col.prop].includes(',')) {
+                  // 如果是逗号分隔的字符串，也解析为数组
+                  processedRow[col.prop] = processedRow[col.prop].split(',').filter(item => item.trim())
+                } else {
+                  // 单个文件路径，转换为数组
+                  processedRow[col.prop] = [processedRow[col.prop]]
+                }
+              }
+            } catch (e) {
+              console.error('解析附件字段失败:', e)
+              // 如果解析失败，确保值是数组
+              if (!Array.isArray(processedRow[col.prop])) {
+                processedRow[col.prop] = [processedRow[col.prop]]
+              }
+            }
+          }
+        })
+        return processedRow
+      })
+      viewTableData.value = processedData
       viewPagination.total = data.total || 0
     }
   } catch (error) { console.error('获取表数据失败:', error); ElMessage.error('获取表数据失败') }
@@ -1258,7 +1379,17 @@ const handleSaveData = async () => {
     editableColumns.value.forEach(col => {
       const value = rowData.value[col.prop]
       if (value !== undefined && value !== null && value !== '') {
-        submitData[col.prop] = value
+        if (col.uiType === 'Attachment') {
+          // 附件字段，将数组转换为 JSON 字符串
+          if (Array.isArray(value)) {
+            submitData[col.prop] = JSON.stringify(value)
+          } else if (typeof value === 'string') {
+            // 已经是字符串，直接保存
+            submitData[col.prop] = value
+          }
+        } else {
+          submitData[col.prop] = value
+        }
       }
     })
     
