@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDateTime;
 
 @Data
-@TableName("api_definition")
+@TableName("api_definition_v1")
 public class ApiDefinition {
 
     @TableId(type = IdType.AUTO)

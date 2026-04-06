@@ -53,7 +53,12 @@ public class AuditLogAspect {
         operLog.setOperIp(IpUtils.getIpAddr( request));       // 操作 IP
         operLog.setOperTime(LocalDateTime.now());         // 操作时间
         operLog.setStatus(0);                             // 0 代表成功
-        operLog.setJsonResult(JSON.toJSONString(jsonResult));     // 返回结果
+        // 限制 jsonResult 长度，避免数据过长导致插入失败
+        String jsonResultStr = JSON.toJSONString(jsonResult);
+        if (jsonResultStr.length() > 4000) {
+            jsonResultStr = jsonResultStr.substring(0, 4000) + "...";
+        }
+        operLog.setJsonResult(jsonResultStr);     // 返回结果
         //从切点中获取方法签名
         MethodSignature signature  = (MethodSignature) joinPoint.getSignature();
         //获取方法
@@ -96,7 +101,12 @@ public class AuditLogAspect {
         operLog.setOperTime(LocalDateTime.now());         // 操作时间
         operLog.setStatus(1);
         operLog.setErrorMsg(e.getMessage());
-        operLog.setJsonResult(e.getMessage());     // 必须修改：Java 17 不支持直接序列化 Exception 对象
+        // 限制 jsonResult 长度，避免数据过长导致插入失败
+        String errorMsg = e.getMessage();
+        if (errorMsg.length() > 4000) {
+            errorMsg = errorMsg.substring(0, 4000) + "...";
+        }
+        operLog.setJsonResult(errorMsg);     // 必须修改：Java 17 不支持直接序列化 Exception 对象
         //获取 方法签名
         MethodSignature signature  = (MethodSignature) joinPoint.getSignature();
         //获取方法

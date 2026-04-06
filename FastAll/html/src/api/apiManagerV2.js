@@ -221,3 +221,18 @@ export function getTableColumnsDirect(tableName) {
     method: 'get'
   })
 }
+
+export function generateApiDoc(id) {
+  return request({
+    url: `/v2/api-manager/generate-doc/${id}`,
+    method: 'get'
+  })
+}
+
+export function generateApiDocs(ids) {
+  return request({
+    url: '/v2/api-manager/generate-docs',
+    method: 'post',
+    data: ids
+  })
+}

@@ -307,4 +307,26 @@ public class ApiManagerV2Controller {
     public JsonResult getStatsByEnvironment() {
         return JsonResult.success(apiDefinitionService.getCountByEnvironment());
     }
+
+    @AuditLog(title = "生成API文档", businessType = 0)
+    @GetMapping("/generate-doc/{id}")
+    public JsonResult generateApiDoc(@PathVariable Long id) {
+        try {
+            String doc = apiDefinitionService.generateApiDoc(id);
+            return JsonResult.success(doc);
+        } catch (Exception e) {
+            return JsonResult.error("生成失败: " + e.getMessage());
+        }
+    }
+
+    @AuditLog(title = "批量生成API文档", businessType = 0)
+    @PostMapping("/generate-docs")
+    public JsonResult generateApiDocs(@RequestBody List<Long> ids) {
+        try {
+            String docs = apiDefinitionService.generateApiDocs(ids);
+            return JsonResult.success(docs);
+        } catch (Exception e) {
+            return JsonResult.error("生成失败: " + e.getMessage());
+        }
+    }
 }

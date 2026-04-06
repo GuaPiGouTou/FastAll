@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.http.HttpServletRequest;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/dynamic")
@@ -43,6 +44,12 @@ public class DynamicApiController {
         
         if (!"published".equals(api.getStatus())) {
             return JsonResult.error("API未发布");
+        }
+        
+        // 检查鉴权类型
+        if (!"PUBLIC".equals(api.getAuthType())) {
+            // 非公开 API 需要验证 token
+            // 这里可以添加 token 验证逻辑
         }
         
         Map<String, Object> params = new HashMap<>();
@@ -118,14 +125,25 @@ public class DynamicApiController {
             StringBuilder sql = new StringBuilder("SELECT * FROM " + tableName);
             
             if (params != null && !params.isEmpty()) {
-                sql.append(" WHERE ");
-                boolean first = true;
+                // 过滤掉分页等非表字段参数
+                List<String> excludeParams = Arrays.asList("current", "pageSize", "defaultValue", "sort", "order");
+                Map<String, Object> filteredParams = new HashMap<>();
                 for (Map.Entry<String, Object> entry : params.entrySet()) {
-                    if (!first) {
-                        sql.append(" AND ");
+                    if (!excludeParams.contains(entry.getKey())) {
+                        filteredParams.put(entry.getKey(), entry.getValue());
                     }
-                    sql.append(entry.getKey()).append(" = '").append(entry.getValue()).append("'");
-                    first = false;
+                }
+                
+                if (!filteredParams.isEmpty()) {
+                    sql.append(" WHERE ");
+                    boolean first = true;
+                    for (Map.Entry<String, Object> entry : filteredParams.entrySet()) {
+                        if (!first) {
+                            sql.append(" AND ");
+                        }
+                        sql.append(entry.getKey()).append(" = '").append(entry.getValue()).append("'");
+                        first = false;
+                    }
                 }
             }
             
@@ -147,7 +165,12 @@ public class DynamicApiController {
                 values.append(", ");
             }
             columns.append(entry.getKey());
-            values.append("'").append(entry.getValue()).append("'");
+            Object value = entry.getValue();
+            if (value == null || "null".equals(value)) {
+                values.append("NULL");
+            } else {
+                values.append("'").append(value).append("'");
+            }
         }
         
         String sql = "INSERT INTO " + tableName + " (" + columns + ") VALUES (" + values + ")";
@@ -166,7 +189,12 @@ public class DynamicApiController {
             if (setClause.length() > 0) {
                 setClause.append(", ");
             }
-            setClause.append(entry.getKey()).append(" = '").append(entry.getValue()).append("'");
+            Object value = entry.getValue();
+            if (value == null || "null".equals(value)) {
+                setClause.append(entry.getKey()).append(" = NULL");
+            } else {
+                setClause.append(entry.getKey()).append(" = '").append(value).append("'");
+            }
         }
         
         String sql = "UPDATE " + tableName + " SET " + setClause + " WHERE id = " + id;

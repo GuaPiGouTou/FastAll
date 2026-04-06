@@ -96,6 +96,10 @@
               <el-option label="已发布" value="published" />
               <el-option label="已下线" value="offline" />
             </el-select>
+            <el-button v-if="selectedApiIds.length > 0" type="primary" @click="handleGenerateDocs" class="create-btn">
+              <el-icon><Document /></el-icon>
+              生成文档
+            </el-button>
             <el-button type="primary" @click="goToGenerator" class="create-btn">
               <el-icon><Plus /></el-icon>
               新建 API
@@ -104,7 +108,8 @@
         </div>
 
         <div class="table-container">
-          <el-table :data="apiList" style="width: 100%" @row-click="handleRowClick" highlight-current-row row-class-name="api-row">
+          <el-table :data="apiList" style="width: 100%" @row-click="handleRowClick" @selection-change="handleSelectionChange" highlight-current-row row-class-name="api-row">
+            <el-table-column type="selection" width="50" />
             <el-table-column prop="apiName" label="API 名称" min-width="200">
               <template #default="scope">
                 <div class="api-name-cell">
@@ -153,19 +158,22 @@
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                      <el-dropdown-item v-if="scope.row.status === 'draft' || scope.row.status === 'offline'" @click.stop="handleOnline(scope.row)">
-                        <el-icon><CircleCheck /></el-icon>上线
-                      </el-dropdown-item>
-                      <el-dropdown-item v-if="scope.row.status === 'published'" @click.stop="handleOffline(scope.row)">
-                        <el-icon><CircleClose /></el-icon>禁用
-                      </el-dropdown-item>
-                      <el-dropdown-item @click.stop="handleEdit(scope.row)">
-                        <el-icon><Edit /></el-icon>编辑
-                      </el-dropdown-item>
-                      <el-dropdown-item @click.stop="handleDeleteApi(scope.row)" divided>
-                        <el-icon><Delete /></el-icon>删除
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
+                        <el-dropdown-item v-if="scope.row.status === 'draft' || scope.row.status === 'offline'" @click.stop="handleOnline(scope.row)">
+                          <el-icon><CircleCheck /></el-icon>上线
+                        </el-dropdown-item>
+                        <el-dropdown-item v-if="scope.row.status === 'published'" @click.stop="handleOffline(scope.row)">
+                          <el-icon><CircleClose /></el-icon>禁用
+                        </el-dropdown-item>
+                        <el-dropdown-item @click.stop="handleGenerateSingleDoc(scope.row)">
+                          <el-icon><Document /></el-icon>生成文档
+                        </el-dropdown-item>
+                        <el-dropdown-item @click.stop="handleEdit(scope.row)">
+                          <el-icon><Edit /></el-icon>编辑
+                        </el-dropdown-item>
+                        <el-dropdown-item @click.stop="handleDeleteApi(scope.row)" divided>
+                          <el-icon><Delete /></el-icon>删除
+                        </el-dropdown-item>
+                      </el-dropdown-menu>
                   </template>
                 </el-dropdown>
               </template>
@@ -517,6 +525,7 @@ const pageSize = ref(20)
 const total = ref(0)
 const searchKeyword = ref('')
 const filterStatus = ref('')
+const selectedApiIds = ref([])
 
 const selectedApi = ref(null)
 const activeTab = ref('basic')
@@ -979,6 +988,61 @@ const copyDebugResult = () => {
 const getStatusText = (status) => {
   const texts = { draft: '草稿', published: '已发布', offline: '已下线' }
   return texts[status] || status
+}
+
+const handleSelectionChange = (selection) => {
+  selectedApiIds.value = selection.map(item => item.id)
+}
+
+const handleGenerateDocs = async () => {
+  if (selectedApiIds.value.length === 0) {
+    ElMessage.warning('请先选择 API')
+    return
+  }
+  
+  try {
+    const res = await api.generateApiDocs(selectedApiIds.value)
+    if (res && (res.code === 200 || res.code === 0)) {
+      // 显示文档内容
+      ElMessageBox.alert(res.data, 'API 文档', {
+        dangerouslyUseHTMLString: true,
+        confirmButtonText: '复制文档',
+        callback: (action) => {
+          if (action === 'confirm' && res.data) {
+            navigator.clipboard.writeText(res.data)
+            ElMessage.success('文档已复制到剪贴板')
+          }
+        }
+      })
+    } else {
+      ElMessage.error(res?.msg || '生成文档失败')
+    }
+  } catch (e) {
+    ElMessage.error('生成文档失败：' + (e?.message || '未知错误'))
+  }
+}
+
+const handleGenerateSingleDoc = async (row) => {
+  try {
+    const res = await api.generateApiDoc(row.id)
+    if (res && (res.code === 200 || res.code === 0)) {
+      // 显示文档内容
+      ElMessageBox.alert(res.data, 'API 文档 - ' + row.apiName, {
+        dangerouslyUseHTMLString: true,
+        confirmButtonText: '复制文档',
+        callback: (action) => {
+          if (action === 'confirm' && res.data) {
+            navigator.clipboard.writeText(res.data)
+            ElMessage.success('文档已复制到剪贴板')
+          }
+        }
+      })
+    } else {
+      ElMessage.error(res?.msg || '生成文档失败')
+    }
+  } catch (e) {
+    ElMessage.error('生成文档失败：' + (e?.message || '未知错误'))
+  }
 }
 
 onMounted(() => {

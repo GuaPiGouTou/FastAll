@@ -22,6 +22,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .notMatch("/api/file/upload/**")
                 .notMatch("/api/file/chunk/**")
                 .notMatch("/api/file/biz-files/**")
+                .notMatch("/api/dynamic/**")
                 .notMatch("/doc.html", "/swagger-resources/**", "/webjars/**", "/v2/api-docs/**")
                 .check(r -> StpUtil.checkLogin());
         })).addPathPatterns("/**");

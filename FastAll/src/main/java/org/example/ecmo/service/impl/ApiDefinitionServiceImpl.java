@@ -20,6 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 import java.util.regex.Matcher;
@@ -54,7 +55,7 @@ public class ApiDefinitionServiceImpl extends ServiceImpl<ApiDefinitionMapper, A
 
     @Override
     public ApiDefinition findByCode(String apiCode) {
-        return apiDefinitionMapper.findByCode(apiCode);
+        return apiDefinitionMapper.findByApiCode(apiCode);
     }
 
     @Override
@@ -75,17 +76,17 @@ public class ApiDefinitionServiceImpl extends ServiceImpl<ApiDefinitionMapper, A
 
     @Override
     public List<Map<String, Object>> getCountByGroup() {
-        return apiDefinitionMapper.getCountByGroup();
+        return apiDefinitionMapper.getGroupStats();
     }
 
     @Override
     public List<Map<String, Object>> getCountByMethod() {
-        return apiDefinitionMapper.getCountByMethod();
+        return apiDefinitionMapper.getMethodStats();
     }
 
     @Override
     public List<Map<String, Object>> getCountByEnvironment() {
-        return apiDefinitionMapper.getCountByEnvironment();
+        return apiDefinitionMapper.getEnvironmentStats();
     }
 
     @Override
@@ -694,6 +695,9 @@ public class ApiDefinitionServiceImpl extends ServiceImpl<ApiDefinitionMapper, A
                 conditionFields = new ArrayList<>(allFieldNames);
                 break;
             case "detail":
+                if (pkColumn != null) {
+                    conditionFields.add(pkColumn);
+                }
                 break;
             case "add":
                 requestFields = allFieldNames.stream()
@@ -704,6 +708,9 @@ public class ApiDefinitionServiceImpl extends ServiceImpl<ApiDefinitionMapper, A
                 requestFields = new ArrayList<>(allFieldNames);
                 break;
             case "delete":
+                if (pkColumn != null) {
+                    requestFields.add(pkColumn);
+                }
                 break;
             default:
                 break;
@@ -762,9 +769,14 @@ public class ApiDefinitionServiceImpl extends ServiceImpl<ApiDefinitionMapper, A
         api.setCreateTime(LocalDateTime.now());
         api.setUpdateTime(LocalDateTime.now());
         
-        api.setReturnFields(returnFields.isEmpty() ? null : returnFields);
-        api.setRequestFields(requestFields.isEmpty() ? null : requestFields);
-        api.setConditionFields(conditionFields.isEmpty() ? null : conditionFields);
+        try {
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            api.setReturnFields(returnFields.isEmpty() ? null : mapper.writeValueAsString(returnFields));
+            api.setRequestFields(requestFields.isEmpty() ? null : mapper.writeValueAsString(requestFields));
+            api.setConditionFields(conditionFields.isEmpty() ? null : mapper.writeValueAsString(conditionFields));
+        } catch (Exception e) {
+            throw new RuntimeException("序列化字段失败: " + e.getMessage());
+        }
         
         if (groupId != null) {
             ApiGroup group = apiGroupService.getById(groupId);
@@ -799,8 +811,8 @@ public class ApiDefinitionServiceImpl extends ServiceImpl<ApiDefinitionMapper, A
             case "list": return "GET";
             case "detail": return "GET";
             case "add": return "POST";
-            case "update": return "POST";
-            case "delete": return "POST";
+            case "update": return "PUT";
+            case "delete": return "DELETE";
             default: return "GET";
         }
     }
@@ -814,5 +826,133 @@ public class ApiDefinitionServiceImpl extends ServiceImpl<ApiDefinitionMapper, A
             case "delete": return "删除" + tableName;
             default: return "API:" + tableName;
         }
+    }
+
+    @Override
+    public String generateApiDoc(Long id) {
+        ApiDefinition api = getById(id);
+        if (api == null) {
+            throw new RuntimeException("API不存在");
+        }
+
+        StringBuilder doc = new StringBuilder();
+        doc.append("# API 文档\n\n");
+        doc.append("## " + api.getApiName() + "\n\n");
+        doc.append("### 接口信息\n");
+        doc.append("- **路径**: " + api.getApiPath() + "\n");
+        doc.append("- **方法**: " + api.getApiMethod() + "\n");
+        doc.append("- **版本**: " + api.getApiVersion() + "\n");
+        doc.append("- **状态**: " + ("published".equals(api.getStatus()) ? "已发布" : "草稿") + "\n");
+        doc.append("- **鉴权**: " + api.getAuthType() + "\n");
+        doc.append("- **描述**: " + (api.getDescription() != null ? api.getDescription() : "无") + "\n\n");
+
+        if (api.getRequestFields() != null) {
+            doc.append("### 请求参数\n");
+            doc.append("| 字段名 | 类型 | 描述 |\n");
+            doc.append("|--------|------|------|\n");
+            Object requestFieldsObj = api.getRequestFields();
+            if (requestFieldsObj instanceof List) {
+                List<?> requestFieldsList = (List<?>) requestFieldsObj;
+                if (!requestFieldsList.isEmpty()) {
+                    for (Object field : requestFieldsList) {
+                        doc.append("| " + field + " | String | 请求字段 |\n");
+                    }
+                } else {
+                    doc.append("| - | - | 无 |\n");
+                }
+            } else if (requestFieldsObj instanceof String) {
+                // 尝试解析 JSON 字符串
+                try {
+                    com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                    Object parsed = mapper.readValue((String) requestFieldsObj, Object.class);
+                    if (parsed instanceof List) {
+                        List<?> parsedList = (List<?>) parsed;
+                        for (Object field : parsedList) {
+                            doc.append("| " + field + " | String | 请求字段 |\n");
+                        }
+                    } else {
+                        doc.append("| " + requestFieldsObj + " | String | 请求字段 |\n");
+                    }
+                } catch (Exception e) {
+                    doc.append("| " + requestFieldsObj + " | String | 请求字段 |\n");
+                }
+            } else {
+                doc.append("| " + requestFieldsObj + " | Object | 请求字段 |\n");
+            }
+            doc.append("\n");
+        }
+
+        if (api.getReturnFields() != null) {
+            doc.append("### 返回字段\n");
+            doc.append("| 字段名 | 类型 | 描述 |\n");
+            doc.append("|--------|------|------|\n");
+            Object returnFieldsObj = api.getReturnFields();
+            if (returnFieldsObj instanceof List) {
+                List<?> returnFieldsList = (List<?>) returnFieldsObj;
+                if (!returnFieldsList.isEmpty()) {
+                    for (Object field : returnFieldsList) {
+                        doc.append("| " + field + " | String | 返回字段 |\n");
+                    }
+                } else {
+                    doc.append("| - | - | 无 |\n");
+                }
+            } else if (returnFieldsObj instanceof String) {
+                // 尝试解析 JSON 字符串
+                try {
+                    com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                    Object parsed = mapper.readValue((String) returnFieldsObj, Object.class);
+                    if (parsed instanceof List) {
+                        List<?> parsedList = (List<?>) parsed;
+                        for (Object field : parsedList) {
+                            doc.append("| " + field + " | String | 返回字段 |\n");
+                        }
+                    } else {
+                        doc.append("| " + returnFieldsObj + " | String | 返回字段 |\n");
+                    }
+                } catch (Exception e) {
+                    doc.append("| " + returnFieldsObj + " | String | 返回字段 |\n");
+                }
+            } else {
+                doc.append("| " + returnFieldsObj + " | Object | 返回字段 |\n");
+            }
+            doc.append("\n");
+        }
+
+        doc.append("### 响应格式\n");
+        doc.append("```json\n");
+        doc.append("{\n");
+        doc.append("  \"code\": 200,\n");
+        doc.append("  \"msg\": \"操作成功\",\n");
+        doc.append("  \"data\": {}\n");
+        doc.append("}\n");
+        doc.append("```\n");
+
+        return doc.toString();
+    }
+
+    @Override
+    public String generateApiDocs(List<Long> ids) {
+        StringBuilder docs = new StringBuilder();
+        docs.append("# API 文档集合\n\n");
+        docs.append("生成时间: " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")) + "\n\n");
+
+        for (Long id : ids) {
+            try {
+                String doc = generateApiDoc(id);
+                docs.append(doc);
+                // 使用循环代替 String.repeat()
+                StringBuilder separator = new StringBuilder();
+                for (int i = 0; i < 80; i++) {
+                    separator.append("=");
+                }
+                docs.append("\n" + separator.toString() + "\n\n");
+            } catch (Exception e) {
+                docs.append("## API 文档生成失败\n");
+                docs.append("- API ID: " + id + "\n");
+                docs.append("- 错误信息: " + e.getMessage() + "\n\n");
+            }
+        }
+
+        return docs.toString();
     }
 }

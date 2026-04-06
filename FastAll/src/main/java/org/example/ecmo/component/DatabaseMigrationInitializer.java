@@ -23,7 +23,7 @@ public class DatabaseMigrationInitializer implements CommandLineRunner {
     }
 
     private void migrateApiDefinitionTable() {
-        String tableName = "api_definition";
+        String tableName = "api_definition_v1";
         
         addColumnIfNotExists(tableName, "return_fields", "JSON COMMENT '返回字段配置JSON'");
         addColumnIfNotExists(tableName, "request_fields", "JSON COMMENT '请求字段配置JSON'");
@@ -31,7 +31,7 @@ public class DatabaseMigrationInitializer implements CommandLineRunner {
         addColumnIfNotExists(tableName, "operation_type", "VARCHAR(20) COMMENT '操作类型: list/detail/add/update/delete'");
         addColumnIfNotExists(tableName, "tenant_app_id", "VARCHAR(100) COMMENT '租户应用ID'");
         
-        log.info("api_definition 表结构迁移检查完成");
+        log.info("api_definition_v1 表结构迁移检查完成");
     }
 
     private void addColumnIfNotExists(String tableName, String columnName, String columnDef) {

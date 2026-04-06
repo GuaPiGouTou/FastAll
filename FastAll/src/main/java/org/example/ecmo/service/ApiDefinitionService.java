@@ -57,4 +57,8 @@ public interface ApiDefinitionService extends IService<ApiDefinition> {
     Object testApi(Long id, Map<String, Object> params);
 
     Map<String, Object> generateAndCreate(Map<String, Object> request);
+
+    String generateApiDoc(Long id);
+
+    String generateApiDocs(List<Long> ids);
 }
