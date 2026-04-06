@@ -161,10 +161,19 @@ public class SysFileController {
                 return;
             }
 
-            // 设置响应头，强制下载并保留文件名
-            response.setContentType("application/octet-stream");
+            // 根据文件类型设置正确的Content-Type
+            String contentType = getContentType(info.getFileExt());
+            response.setContentType(contentType);
+            
+            // 对于视频和图片，设置为内联显示；对于其他文件，设置为附件下载
             String fileName = java.net.URLEncoder.encode(info.getFileName(), "UTF-8");
-            response.setHeader("Content-Disposition", "attachment; filename=\"" + fileName + "\"");
+            String contentDisposition;
+            if (isInlineFile(info.getFileExt())) {
+                contentDisposition = "inline; filename=\"" + fileName + "\"";
+            } else {
+                contentDisposition = "attachment; filename=\"" + fileName + "\"";
+            }
+            response.setHeader("Content-Disposition", contentDisposition);
 
             byte[] buffer = new byte[8192];
             int len;
@@ -175,5 +184,57 @@ public class SysFileController {
         } catch (Exception e) {
             response.sendError(500, "文件流读取异常: " + e.getMessage());
         }
+    }
+
+    /**
+     * 根据文件扩展名获取Content-Type
+     */
+    private String getContentType(String ext) {
+        switch (ext.toLowerCase()) {
+            // 视频类型
+            case "mp4": return "video/mp4";
+            case "avi": return "video/x-msvideo";
+            case "mov": return "video/quicktime";
+            case "wmv": return "video/x-ms-wmv";
+            case "flv": return "video/x-flv";
+            case "mkv": return "video/x-matroska";
+            // 图片类型
+            case "jpg": case "jpeg": return "image/jpeg";
+            case "png": return "image/png";
+            case "gif": return "image/gif";
+            case "bmp": return "image/bmp";
+            case "svg": return "image/svg+xml";
+            // 文档类型
+            case "pdf": return "application/pdf";
+            case "doc": return "application/msword";
+            case "docx": return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "xls": return "application/vnd.ms-excel";
+            case "xlsx": return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+            case "ppt": return "application/vnd.ms-powerpoint";
+            case "pptx": return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+            case "txt": return "text/plain";
+            case "csv": return "text/csv";
+            case "json": return "application/json";
+            case "xml": return "application/xml";
+            // 压缩文件
+            case "zip": return "application/zip";
+            case "rar": return "application/x-rar-compressed";
+            case "7z": return "application/x-7z-compressed";
+            case "tar": return "application/x-tar";
+            case "gz": return "application/gzip";
+            default: return "application/octet-stream";
+        }
+    }
+
+    /**
+     * 判断是否为内联显示的文件类型
+     */
+    private boolean isInlineFile(String ext) {
+        String lowerExt = ext.toLowerCase();
+        // 视频和图片类型设置为内联显示
+        return lowerExt.equals("mp4") || lowerExt.equals("avi") || lowerExt.equals("mov") ||
+               lowerExt.equals("wmv") || lowerExt.equals("flv") || lowerExt.equals("mkv") ||
+               lowerExt.equals("jpg") || lowerExt.equals("jpeg") || lowerExt.equals("png") ||
+               lowerExt.equals("gif") || lowerExt.equals("bmp") || lowerExt.equals("svg");
     }
 }

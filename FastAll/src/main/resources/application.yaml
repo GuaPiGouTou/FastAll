@@ -12,7 +12,7 @@ file:
     region: ap-guangzhou
     baseUrl: https://fast-data-1259261503.cos.ap-guangzhou.myqcloud.com
 
-  allowed-extensions: pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,json,xml,jpg,jpeg,png,gif,bmp,svg,zip,rar,7z,tar,gz
+  allowed-extensions: pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,json,xml,jpg,jpeg,png,gif,bmp,svg,zip,rar,7z,tar,gz,mp4,avi,mov,wmv,flv,mkv
   max-size: 104857600
 
 # 敏感配置加密
@@ -50,6 +50,11 @@ spring:
     username: ${DATABASE_USERNAME:guapigoutou}
     password: ${DATABASE_PASSWORD:Nfctbfqljt9.22!}
     driver: ${DATABASE_DRIVER:com.mysql.cj.jdbc.Driver}
+#  sql:
+#    init:
+#      mode: always
+#      schema-locations: classpath:db/*.sql
+#      continue-on-error: true
   devtools:
     restart:
       enabled: false

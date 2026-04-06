@@ -248,8 +248,24 @@
         <el-table ref="tableRef" :data="viewTableData" border height="100%" style="width: 100%" class="nocodb-table" :header-cell-style="headerCellStyle" :cell-style="cellStyle" @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="50" align="center" fixed="left" />
 
+          <!-- 附件列表字段 -->
+          <el-table-column prop="attachmentCount" label="附件" width="120" align="center">
+            <template #header>
+              <div class="custom-header">
+                <el-icon class="header-icon"><Paperclip /></el-icon>
+                <span class="header-title">附件</span>
+              </div>
+            </template>
+            <template #default="{ row }">
+              <div class="attachment-count" @click="openAttachmentListDialog(row)">
+                <el-badge :value="getAttachmentCount(row)" type="primary" :max="99" />
+                <span class="attachment-text">{{ getAttachmentCount(row) }} 个文件</span>
+              </div>
+            </template>
+          </el-table-column>
+
           <template v-for="(col, index) in visibleColumns" :key="col.prop">
-            <el-table-column :prop="col.prop" :width="col.width || 180" resizable show-overflow-tooltip>
+            <el-table-column v-if="col.uiType !== 'Attachment'" :prop="col.prop" :width="col.width || 180" resizable show-overflow-tooltip>
               <template #header>
                 <div class="custom-header">
                   <el-icon class="header-icon" :class="col.uiType">
@@ -270,17 +286,7 @@
 
               <template #default="{ row }">
                 <div class="cell-wrapper" :class="{ 'primary-cell': index === 0 }">
-                  <div v-if="col.uiType === 'Attachment'" class="cell-attachment" @click.stop>
-                    <div v-if="row[col.prop]" class="file-wrapper">
-                      <el-image v-if="isImage(row[col.prop])" :src="getFileUrl(row[col.prop])" :preview-src-list="[getFileUrl(row[col.prop])]" class="table-thumb" fit="cover" preview-teleported @click.stop />
-                      <div v-else class="file-chip" @click.stop="downloadFile(row[col.prop])">
-                        <el-icon><Document /></el-icon> <span>文件</span>
-                      </div>
-                    </div>
-                    <span v-else class="no-data">-</span>
-                  </div>
-
-                  <div v-else-if="col.uiType === 'Select'" class="cell-tag">
+                  <div v-if="col.uiType === 'Select'" class="cell-tag">
                     <span v-if="row[col.prop]" class="noco-tag" :style="getColorHash(row[col.prop])">
                       {{ row[col.prop] }}
                     </span>
@@ -405,38 +411,14 @@
 
             <el-form-item :prop="col.prop" :rules="getFieldRules(col)">
               <div v-if="col.uiType === 'Attachment'" class="attachment-wrapper">
-                <el-upload 
-                  class="upload-box-wrapper" 
-                  drag
-                  action="/api/file/upload"
-                  name="file"
-                  :show-file-list="false" 
-                  :on-success="(res) => handleUploadSuccess(res, col.prop)" 
-                  :on-error="handleUploadError"
-                  :before-upload="(file) => beforeUploadWithType(file, col)"
+                <AttachmentList
+                  v-model="rowData[col.prop]"
+                  :type="'multiple'"
                   :accept="getAcceptTypes(col)"
-                  :headers="uploadHeaders"
-                  :with-credentials="true"
-                >
-                  <div v-if="rowData[col.prop]" class="uploaded-card">
-                    <div class="card-left" @click.stop>
-                      <img v-if="isImage(rowData[col.prop])" :src="getFileUrl(rowData[col.prop])" class="mini-preview"/>
-                      <el-icon v-else size="24" color="#909399"><Document /></el-icon>
-                    </div>
-                    <div class="card-center">
-                      <div class="file-title" :title="rowData[col.prop]">{{ getFileName(rowData[col.prop]) }}</div>
-                      <div class="file-tip">点击此处更换文件</div>
-                    </div>
-                    <div class="card-right" @click.stop="rowData[col.prop] = null">
-                      <el-icon class="delete-icon"><CircleCloseFilled /></el-icon>
-                    </div>
-                  </div>
-                  <div v-else class="upload-empty-state">
-                    <el-icon class="cloud-icon"><UploadFilled /></el-icon>
-                    <div class="upload-text">点击或拖拽文件到这里</div>
-                    <div class="upload-hint" v-if="col.options">{{ col.options }}</div>
-                  </div>
-                </el-upload>
+                  :max-size="100"
+                  :disabled="false"
+                  :placeholder="'点击添加附件'"
+                />
               </div>
 
               <el-input 
@@ -684,6 +666,54 @@
         <el-button type="primary" :loading="savingAssignGroup" @click="confirmAssignGroup">保存</el-button>
       </template>
     </el-dialog>
+
+    <!-- 附件列表弹窗 -->
+    <el-dialog
+      v-model="attachmentListDialogVisible"
+      :title="`附件列表 - 记录 ID: ${currentAttachmentRow?.id}`"
+      width="600px"
+    >
+      <div class="attachment-list-dialog">
+        <div v-if="currentAttachmentFiles.length === 0" class="no-attachments">
+          <el-icon size="48" color="#c0c4cc"><Paperclip /></el-icon>
+          <div class="no-attachments-text">该记录无附件</div>
+        </div>
+        <div v-else class="attachment-files">
+          <div v-for="(fileGroup, fieldName) in currentAttachmentFiles" :key="fieldName" class="file-group">
+            <div class="group-header">
+              <el-icon><FolderOpened /></el-icon>
+              <span class="group-title">{{ getFieldLabel(fieldName) || fieldName }}</span>
+              <span class="group-count">({{ fileGroup.length }} 个文件)</span>
+            </div>
+            <div class="file-list">
+              <div v-for="(file, index) in fileGroup" :key="index" class="file-item">
+                <div class="file-icon">
+                  <img v-if="isImage(file)" :src="file" class="file-preview" />
+                  <el-icon v-else-if="isVideo(file)" size="24" color="#909399"><VideoCamera /></el-icon>
+                  <el-icon v-else size="24" color="#909399"><Document /></el-icon>
+                </div>
+                <div class="file-info">
+                  <div class="file-name">{{ getFileName(file) }}</div>
+                </div>
+                <div class="file-actions">
+                  <el-button size="small" type="text" @click="previewFile(file)">
+                    <el-icon color="#409eff"><View /></el-icon>
+                  </el-button>
+                  <el-button size="small" type="text" @click="downloadFile(file)">
+                    <el-icon color="#67c23a"><Download /></el-icon>
+                  </el-button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="attachmentListDialogVisible = false">关闭</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -694,8 +724,9 @@ import {
   DataAnalysis, DataLine, Grid, Plus, Delete, Search, Refresh, Download, Document, Upload,
   DocumentAdd, Tickets, Menu, MoreFilled, EditPen, Connection, Coin, List, Filter, Sort, FolderOpened,
   Operation, ArrowDown, Close, CircleCloseFilled, UploadFilled, InfoFilled, Star, Money,
-  Paperclip, Calendar, Select, Link
+  Paperclip, Calendar, Select, Link, View, VideoCamera
 } from '@element-plus/icons-vue'
+import AttachmentList from '@/components/AttachmentList/index.vue'
 import {
   getOverview, getDataRanking, getSystemQuota, getTableList, createTable, getTableInfo,
   updateTable, deleteTable, getTableData, insertData, updateData, deleteData, batchDeleteData,
@@ -723,6 +754,11 @@ const assignGroupDialogVisible = ref(false)
 const assignGroupTable = ref(null)
 const assignGroupId = ref(null)
 const savingAssignGroup = ref(false)
+
+// 附件列表相关
+const attachmentListDialogVisible = ref(false)
+const currentAttachmentRow = ref(null)
+const currentAttachmentFiles = ref({})
 
 const flattenGroupTree = (nodes, level = 0) => {
   const out = []
@@ -856,6 +892,59 @@ const downloadFile = (fileName) => {
 
 const isImage = (fileName) => /\.(jpg|jpeg|png|gif|webp|bmp)$/i.test(fileName)
 
+const isVideo = (fileName) => /\.(mp4|avi|mov|wmv|flv|mkv)$/i.test(fileName)
+
+// 附件列表相关方法
+const getAttachmentCount = (row) => {
+  let count = 0
+  viewTableColumns.value.forEach(col => {
+    if (col.uiType === 'Attachment') {
+      const value = row[col.prop]
+      if (Array.isArray(value)) {
+        count += value.length
+      } else if (value) {
+        count += 1
+      }
+    }
+  })
+  return count
+}
+
+const openAttachmentListDialog = (row) => {
+  currentAttachmentRow.value = row
+  const files = {}
+  
+  viewTableColumns.value.forEach(col => {
+    if (col.uiType === 'Attachment') {
+      const value = row[col.prop]
+      if (Array.isArray(value) && value.length > 0) {
+        files[col.prop] = value
+      } else if (value) {
+        files[col.prop] = [value]
+      }
+    }
+  })
+  
+  currentAttachmentFiles.value = files
+  attachmentListDialogVisible.value = true
+}
+
+const getFieldLabel = (prop) => {
+  const col = viewTableColumns.value.find(c => c.prop === prop)
+  return col ? col.label : prop
+}
+
+const previewFile = (fileUrl) => {
+  if (isImage(fileUrl)) {
+    window.open(fileUrl, '_blank')
+  } else if (isVideo(fileUrl)) {
+    // 视频文件也在新窗口打开预览
+    window.open(fileUrl, '_blank')
+  } else {
+    downloadFile(fileUrl)
+  }
+}
+
 const parseOptions = (optStr) => {
   if (!optStr) return []
   return optStr.split(/[,，]/).filter(s => s)
@@ -928,30 +1017,6 @@ const getFieldRules = (col) => {
   }
   
   return rules
-}
-
-const beforeUploadWithType = (file, col) => {
-  console.log('Before upload - file:', file.name, 'size:', file.size, 'type:', file.type)
-  const maxSize = 50 * 1024 * 1024
-  if (file.size > maxSize) {
-    ElMessage.error('文件大小不能超过 50MB')
-    return false
-  }
-  
-  if (col.options) {
-    const allowedExts = col.options.split(',').map(e => e.trim().toLowerCase()).filter(e => e)
-    if (allowedExts.length > 0) {
-      const fileName = file.name.toLowerCase()
-      const isValid = allowedExts.some(ext => fileName.endsWith(ext))
-      if (!isValid) {
-        ElMessage.error(`只允许上传 ${col.options} 格式的文件`)
-        return false
-      }
-    }
-  }
-  
-  console.log('Upload headers:', uploadHeaders.value)
-  return true
 }
 
 const getUiTypeFromDataType = (dataType, remarks) => {
@@ -1360,29 +1425,6 @@ const handleExport = async () => {
   finally { exportLoading.value = false }
 }
 
-const handleUploadSuccess = (res, prop) => {
-  console.log('Upload response:', res)
-  if (res.code === 200 || res.code === 0) {
-    rowData.value[prop] = res.data
-    ElMessage.success('上传成功')
-  } else {
-    ElMessage.error(res.message || res.msg || '上传失败')
-  }
-}
-
-const handleUploadError = (error) => {
-  console.error('Upload error:', error)
-  ElMessage.error('文件上传失败，请检查网络连接')
-}
-
-const beforeUpload = (file) => {
-  if (file.size / 1024 / 1024 > 50) {
-    ElMessage.error('文件大小不能超过 50MB')
-    return false
-  }
-  return true
-}
-
 const openImportDialog = (type) => {
   importDialogTitle.value = type === 'excel' ? '导入 Excel' : type === 'csv' ? '导入 CSV' : '导入 JSON'
   importForm.tableName = ''
@@ -1587,8 +1629,8 @@ onMounted(() => refreshData())
 .add-col-trigger { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; cursor: pointer; color: #999; }
 .add-col-trigger:hover { background: #f0f0f0; color: #1890ff; }
 
-.cell-attachment { display: flex; align-items: center; padding: 0 10px; height: 100%; width: 100%; }
-.file-wrapper { display: flex; align-items: center; }
+.cell-attachment { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 10px; height: 100%; width: 100%; align-items: center; }
+.file-wrapper { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .table-thumb { width: 30px; height: 30px; border-radius: 4px; border: 1px solid #eee; cursor: zoom-in; }
 .file-chip { display: flex; align-items: center; gap: 4px; background: #f5f7fa; padding: 2px 8px; border-radius: 12px; border: 1px solid #eee; cursor: pointer; font-size: 12px; color: #606266; transition: all 0.2s; }
 .file-chip:hover { background: #ecf5ff; color: #1890ff; border-color: #b3d8ff; }
@@ -1620,15 +1662,150 @@ onMounted(() => refreshData())
 .upload-hint { font-size: 12px; color: #909399; margin-top: 4px; }
 .attachment-wrapper { width: 100%; }
 .switch-wrapper { display: flex; align-items: center; padding: 8px 0; }
-.uploaded-card { width: 100%; height: 100%; min-height: 120px; display: flex; align-items: center; padding: 15px; box-sizing: border-box; background: #fff; gap: 15px; }
-.card-left { width: 50px; height: 50px; border-radius: 4px; border: 1px solid #eee; display: flex; align-items: center; justify-content: center; background: #f9f9f9; overflow: hidden; }
+.uploaded-files { width: 100%; padding: 15px; box-sizing: border-box; background: #fff; }
+.file-item { display: flex; align-items: center; gap: 15px; padding: 10px; margin-bottom: 10px; background: #f9f9f9; border-radius: 4px; border: 1px solid #eee; }
+.file-left { width: 50px; height: 50px; border-radius: 4px; border: 1px solid #eee; display: flex; align-items: center; justify-content: center; background: #f5f5f5; overflow: hidden; }
+.file-center { flex: 1; overflow: hidden; text-align: left; }
+.file-right { cursor: pointer; padding: 5px; }
 .mini-preview { width: 100%; height: 100%; object-fit: cover; }
-.card-center { flex: 1; overflow: hidden; text-align: left; }
 .file-title { font-size: 14px; color: #303133; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
-.file-tip { font-size: 12px; color: #909399; margin-top: 4px; }
-.card-right { cursor: pointer; padding: 5px; }
 .delete-icon { font-size: 20px; color: #F56C6C; transition: transform 0.2s; }
 .delete-icon:hover { transform: scale(1.2); }
+
+/* 附件计数样式 */
+.attachment-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: #f0f9eb;
+  border: 1px solid #b7eb8f;
+  transition: all 0.3s;
+}
+
+.attachment-count:hover {
+  background: #e6f7ff;
+  border-color: #91d5ff;
+}
+
+.attachment-text {
+  font-size: 12px;
+  color: #52c41a;
+  font-weight: 500;
+}
+
+/* 附件列表弹窗样式 */
+.attachment-list-dialog {
+  padding: 20px;
+}
+
+.no-attachments {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 20px;
+  color: #c0c4cc;
+  text-align: center;
+}
+
+.no-attachments-text {
+  margin-top: 16px;
+  font-size: 16px;
+}
+
+.attachment-files {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.file-group {
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background: #f5f7fa;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.group-title {
+  font-weight: 500;
+  color: #303133;
+  flex: 1;
+}
+
+.group-count {
+  font-size: 12px;
+  color: #909399;
+}
+
+.file-list {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  background: #f9f9f9;
+  border-radius: 6px;
+  border: 1px solid #eee;
+}
+
+.file-icon {
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f5f5;
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.file-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.file-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-name {
+  font-size: 14px;
+  color: #303133;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
 
 .export-config { padding: 10px; }
 .config-section { margin-bottom: 25px; }
