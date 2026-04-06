@@ -14,6 +14,7 @@ import org.example.ecmo.service.ApiDefinitionService;
 import org.example.ecmo.service.ApiParameterService;
 import org.example.ecmo.service.ApiVersionService;
 import org.example.ecmo.service.ApiGroupService;
+import org.example.ecmo.service.DataCenterService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,9 @@ public class ApiDefinitionServiceImpl extends ServiceImpl<ApiDefinitionMapper, A
 
     @Autowired
     private ApiGroupService apiGroupService;
+
+    @Autowired
+    private DataCenterService dataCenterService;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -623,5 +627,192 @@ public class ApiDefinitionServiceImpl extends ServiceImpl<ApiDefinitionMapper, A
         dto.setExampleValue(param.getExampleValue());
         dto.setSortOrder(param.getSortOrder());
         return dto;
+    }
+
+    @Override
+    @Transactional
+    public Map<String, Object> generateAndCreate(Map<String, Object> request) {
+        Map<String, Object> result = new HashMap<>();
+        
+        String tableName = (String) request.get("tableName");
+        String operationType = (String) request.get("operationType");
+        
+        if (tableName == null || tableName.trim().isEmpty()) {
+            throw new RuntimeException("表名不能为空");
+        }
+        if (operationType == null || operationType.trim().isEmpty()) {
+            throw new RuntimeException("操作类型不能为空");
+        }
+        
+        List<String> validOps = Arrays.asList("list", "detail", "add", "update", "delete");
+        if (!validOps.contains(operationType)) {
+            throw new RuntimeException("无效的操作类型，必须是: " + String.join(", ", validOps));
+        }
+        
+        Integer tableExists = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?",
+            Integer.class, tableName
+        );
+        if (tableExists == null || tableExists == 0) {
+            throw new RuntimeException("数据表 [" + tableName + "] 不存在，请先在数据中心创建该表");
+        }
+        
+        List<Map<String, Object>> columns;
+        try {
+            columns = dataCenterService.getTableColumns(tableName);
+        } catch (Exception e) {
+            throw new RuntimeException("获取表 [" + tableName + "] 结构失败: " + e.getMessage());
+        }
+        if (columns == null || columns.isEmpty()) {
+            throw new RuntimeException("表 [" + tableName + "] 没有字段，无法创建API");
+        }
+        
+        String apiPath = "/api/v1/" + tableName + "/" + operationType;
+        String apiMethod = getMethodByOperation(operationType);
+        ApiDefinition existing = findPublishedByPathAndMethod(apiPath, apiMethod);
+        if (existing != null) {
+            throw new RuntimeException("API已存在: " + apiPath + " [" + apiMethod + "]");
+        }
+        
+        List<String> allFieldNames = columns.stream()
+            .map(col -> (String) col.get("columnName"))
+            .filter(Objects::nonNull)
+            .collect(Collectors.toList());
+        
+        String pkColumn = columns.stream()
+            .filter(col -> "PRI".equals(col.get("columnKey")) || "PRI".equals(col.get("key")))
+            .map(col -> (String) col.get("columnName"))
+            .findFirst()
+            .orElse(allFieldNames.isEmpty() ? null : allFieldNames.get(0));
+        
+        List<String> returnFields = allFieldNames;
+        List<String> requestFields = new ArrayList<>();
+        List<String> conditionFields = new ArrayList<>();
+        
+        switch (operationType) {
+            case "list":
+                conditionFields = new ArrayList<>(allFieldNames);
+                break;
+            case "detail":
+                break;
+            case "add":
+                requestFields = allFieldNames.stream()
+                    .filter(f -> !f.equals(pkColumn))
+                    .collect(Collectors.toList());
+                break;
+            case "update":
+                requestFields = new ArrayList<>(allFieldNames);
+                break;
+            case "delete":
+                break;
+            default:
+                break;
+        }
+        
+        String defaultName = getDefaultApiName(tableName, operationType);
+        String apiName = (String) request.get("apiName");
+        if (apiName == null || apiName.trim().isEmpty()) {
+            apiName = defaultName;
+        }
+        
+        Long groupId = request.get("groupId") != null ? ((Number) request.get("groupId")).longValue() : null;
+        String description = (String) request.getOrDefault("description", "");
+        String authType = (String) request.getOrDefault("authType", "TOKEN");
+        Long dataCenterGroupId = request.get("dataCenterGroupId") != null ? 
+            ((Number) request.get("dataCenterGroupId")).longValue() : null;
+        
+        Boolean needToken = request.get("needToken") != null ? (Boolean) request.get("needToken") : true;
+        if (!needToken) {
+            authType = "NONE";
+        }
+        
+        List<String> customReturnFields = (List<String>) request.get("returnFields");
+        List<String> customRequestFields = (List<String>) request.get("requestFields");
+        List<String> customConditionFields = (List<String>) request.get("conditionFields");
+        
+        if (customReturnFields != null && !customReturnFields.isEmpty()) {
+            returnFields = customReturnFields;
+        }
+        if (customRequestFields != null && !customRequestFields.isEmpty()) {
+            requestFields = customRequestFields;
+        }
+        if (customConditionFields != null && !customConditionFields.isEmpty()) {
+            conditionFields = customConditionFields;
+        }
+        
+        ApiDefinition api = new ApiDefinition();
+        api.setApiName(apiName);
+        api.setApiCode(generateApiCode());
+        api.setApiPath(apiPath);
+        api.setApiMethod(apiMethod);
+        api.setApiVersion("v1");
+        api.setGroupId(groupId);
+        api.setDescription(description);
+        api.setDataCenterGroupId(dataCenterGroupId);
+        api.setTableName(tableName);
+        api.setExecMode("AUTO");
+        api.setSqlTemplate("");
+        api.setAuthType(authType);
+        api.setEnvironment("dev");
+        api.setStatus("draft");
+        api.setOperationType(operationType);
+        api.setCallCount(0L);
+        api.setErrorCount(0L);
+        api.setDeleted(0);
+        api.setCreateTime(LocalDateTime.now());
+        api.setUpdateTime(LocalDateTime.now());
+        
+        api.setReturnFields(returnFields.isEmpty() ? null : returnFields);
+        api.setRequestFields(requestFields.isEmpty() ? null : requestFields);
+        api.setConditionFields(conditionFields.isEmpty() ? null : conditionFields);
+        
+        if (groupId != null) {
+            ApiGroup group = apiGroupService.getById(groupId);
+            if (group != null) {
+                api.setGroupName(group.getGroupName());
+            }
+        }
+        
+        validateApi(api);
+        save(api);
+        
+        apiVersionService.createVersion(api.getId(), "CREATE", "API生成器自动创建", null);
+        
+        result.put("success", true);
+        result.put("message", "API创建成功");
+        result.put("id", api.getId());
+        result.put("apiName", apiName);
+        result.put("apiPath", apiPath);
+        result.put("apiMethod", apiMethod);
+        result.put("operationType", operationType);
+        result.put("tableName", tableName);
+        result.put("tableColumns", columns);
+        result.put("returnFields", returnFields);
+        result.put("requestFields", requestFields);
+        result.put("conditionFields", conditionFields);
+        
+        return result;
+    }
+
+    private String getMethodByOperation(String operationType) {
+        switch (operationType) {
+            case "list": return "GET";
+            case "detail": return "GET";
+            case "add": return "POST";
+            case "update": return "POST";
+            case "delete": return "POST";
+            default: return "GET";
+        }
+    }
+
+    private String getDefaultApiName(String tableName, String operationType) {
+        switch (operationType) {
+            case "list": return "获取" + tableName + "列表";
+            case "detail": return "获取" + tableName + "详情";
+            case "add": return "创建" + tableName;
+            case "update": return "更新" + tableName;
+            case "delete": return "删除" + tableName;
+            default: return "API:" + tableName;
+        }
     }
 }

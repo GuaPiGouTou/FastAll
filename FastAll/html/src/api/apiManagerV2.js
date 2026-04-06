@@ -23,6 +23,14 @@ export function createApi(data) {
   })
 }
 
+export function generateAndCreateApi(data) {
+  return request({
+    url: '/v2/api-manager/generate-and-create',
+    method: 'post',
+    data
+  })
+}
+
 export function updateApi(id, data) {
   return request({
     url: `/v2/api-manager/${id}`,

@@ -16,6 +16,15 @@ public class CrudController {
     @Autowired
     private CrudService crudService;
 
+    private static final String REMOVED_TABLE = "tb_product";
+
+    private JsonResult blockRemovedTableIfNeeded(String tableName) {
+        if (REMOVED_TABLE.equalsIgnoreCase(tableName)) {
+            return JsonResult.error("表 tb_product 已下线，禁止访问");
+        }
+        return null;
+    }
+
     /**
      * 获取表结构定义
      * @param tableName 表名
@@ -24,6 +33,8 @@ public class CrudController {
     @AuditLog(title = "查询表结构", businessType = 0)
     @GetMapping("/{tableName}/schema")
     public JsonResult getTableSchema(@PathVariable String tableName) {
+        JsonResult blocked = blockRemovedTableIfNeeded(tableName);
+        if (blocked != null) return blocked;
         List<Map<String, Object>> schema = crudService.getTableSchema(tableName);
         return JsonResult.success(schema);
     }
@@ -46,6 +57,8 @@ public class CrudController {
                                    @RequestParam(required = false) String keyword,
                                    @RequestParam(required = false) String sortField,
                                    @RequestParam(required = false) String sortOrder) {
+        JsonResult blocked = blockRemovedTableIfNeeded(tableName);
+        if (blocked != null) return blocked;
         Map<String, Object> data = crudService.getTableData(tableName, page, size, keyword, sortField, sortOrder);
         return JsonResult.success(data);
     }
@@ -59,6 +72,8 @@ public class CrudController {
     @AuditLog(title = "保存数据", businessType = 0)
     @PostMapping("/{tableName}/save")
     public JsonResult saveData(@PathVariable String tableName, @RequestBody Map<String, Object> data) {
+        JsonResult blocked = blockRemovedTableIfNeeded(tableName);
+        if (blocked != null) return blocked;
         boolean result = crudService.saveData(tableName, data);
         return result ? JsonResult.success("保存成功") : JsonResult.error("保存失败");
     }
@@ -72,6 +87,8 @@ public class CrudController {
     @AuditLog(title = "删除数据", businessType = 0)
     @DeleteMapping("/{tableName}/{id}")
     public JsonResult deleteData(@PathVariable String tableName, @PathVariable Long id) {
+        JsonResult blocked = blockRemovedTableIfNeeded(tableName);
+        if (blocked != null) return blocked;
         boolean result = crudService.deleteData(tableName, id);
         return result ? JsonResult.success("删除成功") : JsonResult.error("删除失败");
     }
@@ -85,6 +102,8 @@ public class CrudController {
     @AuditLog(title = "新增字段", businessType = 0)
     @PostMapping("/{tableName}/column")
     public JsonResult addField(@PathVariable String tableName, @RequestBody Map<String, Object> fieldConfig) {
+        JsonResult blocked = blockRemovedTableIfNeeded(tableName);
+        if (blocked != null) return blocked;
         String prop = (String) fieldConfig.get("prop");
         String label = (String) fieldConfig.get("label");
         String uiType = (String) fieldConfig.get("uiType");
@@ -105,6 +124,8 @@ public class CrudController {
     @AuditLog(title = "修改字段配置", businessType = 0)
     @PutMapping("/{tableName}/column")
     public JsonResult updateField(@PathVariable String tableName, @RequestBody Map<String, Object> fieldConfig) {
+        JsonResult blocked = blockRemovedTableIfNeeded(tableName);
+        if (blocked != null) return blocked;
         String prop = (String) fieldConfig.get("prop");
         String label = (String) fieldConfig.get("label");
         String uiType = (String) fieldConfig.get("uiType");
@@ -125,6 +146,8 @@ public class CrudController {
     @AuditLog(title = "导出数据", businessType = 0)
     @PostMapping("/{tableName}/export")
     public JsonResult exportData(@PathVariable String tableName, @RequestBody Map<String, Object> params) {
+        JsonResult blocked = blockRemovedTableIfNeeded(tableName);
+        if (blocked != null) return blocked;
         // 这里可以实现 Excel 导出逻辑
         // 暂时返回成功
         return JsonResult.success("导出成功");

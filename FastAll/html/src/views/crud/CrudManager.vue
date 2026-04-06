@@ -365,6 +365,7 @@ const quota = ref({
 
 // 数据表列表
 const tableList = ref([])
+const removedTableName = 'tb_product'
 
 // 连接对话框
 const connectDialogVisible = ref(false)
@@ -439,7 +440,7 @@ const loadTables = async () => {
   try {
     const res = await getModuleList()
     if (res.code === 200 || res.code === 0) {
-      tableList.value = res.data || []
+      tableList.value = (res.data || []).filter(item => item?.tableName !== removedTableName)
     }
   } catch (error) {
     console.error('加载数据表列表失败:', error)
@@ -595,6 +596,10 @@ const submitImport = () => {
 
 // 管理表
 const manageTable = (row) => {
+  if (row?.tableName === removedTableName) {
+    ElMessage.warning('tb_product 已下线，无法进入管理页')
+    return
+  }
   router.push(`/crud/${row.tableName}`)
 }
 

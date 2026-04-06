@@ -105,6 +105,17 @@ public class ApiManagerV2Controller {
         }
     }
 
+    @AuditLog(title = "生成并创建API", businessType = 0)
+    @PostMapping("/generate-and-create")
+    public JsonResult generateAndCreate(@RequestBody Map<String, Object> request) {
+        try {
+            Map<String, Object> result = apiDefinitionService.generateAndCreate(request);
+            return JsonResult.success(result);
+        } catch (Exception e) {
+            return JsonResult.error(e.getMessage());
+        }
+    }
+
     @AuditLog(title = "更新API", businessType = 0)
     @PutMapping("/{id}")
     public JsonResult updateApi(@PathVariable Long id, @RequestBody ApiDefinitionDTO dto) {

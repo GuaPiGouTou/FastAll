@@ -728,34 +728,20 @@ const nextStep = () => {
 const handleCreate = async (skipRedirect = false) => {
   creating.value = true
   try {
-    // 构建符合新标准的数据对象
     let apiData = {
-      // 基础信息
+      tableName: wizardForm.value.tableName,
+      operationType: wizardForm.value.operationType,
       apiName: wizardForm.value.apiName,
-      apiPath: wizardForm.value.apiPath || `/api/v1/${wizardForm.value.tableName}/${getOperationSuffix(wizardForm.value.operationType)}`,
-      apiMethod: wizardForm.value.apiMethod || getOperationMethod(wizardForm.value.operationType),
       groupId: wizardForm.value.groupId,
       description: wizardForm.value.description,
-
-      // 执行模式：后端动态执行逻辑以 sqlTemplate 是否为空为准，但为了和 generateCrudApi 统一，这里按 crud 记录
-      execMode: 'crud',
       dataCenterGroupId: wizardForm.value.dataCenterGroupId,
-      tableName: wizardForm.value.tableName,
-
-      // 新标准字段
-      // operation_type 列在部分老库可能尚未迁移；动态执行当前不依赖它，因此避免写入以保证创建成功
-      // operationType: wizardForm.value.operationType,
-      tenantAppId: null, // 暂时为空，后续可扩展
-      authType: wizardForm.value.needToken ? 'TOKEN' : 'NONE',
-      sqlTemplate: '',
-
-      // 注意：不要 JSON.stringify，直接传数组/对象让后端 JacksonTypeHandler 正确落库
+      needToken: wizardForm.value.needToken,
       returnFields: wizardForm.value.returnFields.length > 0 ? wizardForm.value.returnFields : null,
       requestFields: wizardForm.value.requestFields.length > 0 ? wizardForm.value.requestFields : null,
       conditionFields: wizardForm.value.conditionFields.length > 0 ? wizardForm.value.conditionFields : null
     }
 
-    const res = await api.createApi(apiData)
+    const res = await api.generateAndCreateApi(apiData)
     if (res.code === 200 || res.code === 0) {
       ElMessage.success('创建成功')
       if (!skipRedirect) {

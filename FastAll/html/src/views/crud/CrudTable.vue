@@ -99,10 +99,12 @@
 <script setup>
 import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const tableName = computed(() => route.params.tableName || 'tb_user')
+const removedTableName = 'tb_product'
 
 const tableSchema = ref([])
 const tableData = ref([])
@@ -196,6 +198,10 @@ const handleCurrentChange = (current) => {
 
 // 页面加载时执行
 onMounted(() => {
+  if (tableName.value === removedTableName) {
+    ElMessage.error('tb_product 已下线，无法访问该 CRUD 页面')
+    return
+  }
   loadTableSchema()
   loadTableData()
 })

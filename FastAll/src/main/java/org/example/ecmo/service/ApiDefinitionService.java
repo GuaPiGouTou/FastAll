@@ -55,4 +55,6 @@ public interface ApiDefinitionService extends IService<ApiDefinition> {
     void rollbackToVersion(Long apiId, Long versionId);
 
     Object testApi(Long id, Map<String, Object> params);
+
+    Map<String, Object> generateAndCreate(Map<String, Object> request);
 }

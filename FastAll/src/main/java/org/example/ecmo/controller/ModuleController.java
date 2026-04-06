@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/crud")
@@ -17,16 +18,24 @@ public class ModuleController {
     @Autowired
     private ModuleService moduleService;
 
+    private static final String REMOVED_TABLE = "tb_product";
+
     @AuditLog(title = "查询模块列表", businessType = 0)
     @GetMapping("/modules")
     public JsonResult<List<Module>> getModules() {
-        List<Module> modules = moduleService.list();
+        List<Module> modules = moduleService.list()
+                .stream()
+                .filter(m -> m.getTableName() == null || !REMOVED_TABLE.equalsIgnoreCase(m.getTableName()))
+                .collect(Collectors.toList());
         return JsonResult.success(modules);
     }
 
     @AuditLog(title = "删除模块", businessType = 0)
     @DeleteMapping("/module/{tableName}")
     public JsonResult<String> deleteModule(@PathVariable String tableName) {
+        if (REMOVED_TABLE.equalsIgnoreCase(tableName)) {
+            return JsonResult.success("tb_product 已移除");
+        }
         boolean removed = moduleService.remove(new LambdaQueryWrapper<Module>().eq(Module::getTableName, tableName));
         return removed ? JsonResult.success("删除成功") : JsonResult.error("删除失败");
     }

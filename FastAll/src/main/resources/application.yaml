@@ -50,11 +50,6 @@ spring:
     username: ${DATABASE_USERNAME:guapigoutou}
     password: ${DATABASE_PASSWORD:Nfctbfqljt9.22!}
     driver: ${DATABASE_DRIVER:com.mysql.cj.jdbc.Driver}
-  sql:
-    init:
-      mode: always
-      schema-locations: classpath:db/*.sql
-      continue-on-error: true
   devtools:
     restart:
       enabled: false
