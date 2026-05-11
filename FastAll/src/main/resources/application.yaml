@@ -1,3 +1,19 @@
+sa-token:
+  # 默认用户 Token 配置
+  token-name: satoken
+  timeout: 2592000          # 30天
+  # 多账号配置：应用 Token 有效期2小时
+  token-session:
+    app:
+      token-name: app-token
+      timeout: 7200         # 7200秒 = 2小时
+#导入文件配置
+auto-import:
+  directory-path: E:/read/data/import/files
+  whitelist:
+      - "*.xlsx"
+  max-lines: 10000
+
 # 文件存储配置
 file:
   storage:

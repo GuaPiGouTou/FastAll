@@ -2,8 +2,8 @@ package org.example.ecmo.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
-import org.example.ecmo.entity.DataTableGroup;
-
+import org.example.ecmo.entity.Task;
 @Mapper
-public interface DataTableGroupMapper extends BaseMapper<DataTableGroup> {
+public interface TaskMapper extends BaseMapper<Task> {
+
 }

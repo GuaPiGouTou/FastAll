@@ -103,6 +103,7 @@ public class SysUserServiceImpl implements SysUserService {
         logService.recordLoginLog(context.getLoginLog());
 
         StpUtil.login(user.getId());
+        StpUtil.getSession().set("userName",user.getUsername());
         SaTokenInfo tokenInfo = StpUtil.getTokenInfo();
         return new JsonResult<>(200, tokenInfo, "登录成功");
     }

@@ -29,6 +29,18 @@ const routes = [
         meta: { title: '数据中心', requiresAuth: true }
       },
       {
+        path: '/data-center/group-manage',
+        name: 'TableGroupManage',
+        component: () => import('@/views/data-center/TableGroupManage.vue'),
+        meta: { title: '分组管理', requiresAuth: true }
+      },
+      {
+        path: '/task/list',
+        name: 'TaskList',
+        component: () => import('@/views/task/TaskList.vue'),
+        meta: { title: '任务管理', requiresAuth: true }
+      },
+      {
         path: '/dashboard/workbench',
         name: 'Dashboard',
         component: () => import('@/views/dashboard/Workbench.vue'),
@@ -39,6 +51,12 @@ const routes = [
         name: 'FileManager',
         component: () => import('@/views/file/FileManager.vue'),
         meta: { title: '统一文件平台', requiresAuth: true }
+      },
+      {
+        path: '/file/import',
+        name: 'FileImport',
+        component: () => import('@/views/file/FileImport.vue'),
+        meta: { title: '文件导入', requiresAuth: true }
       },
       {
         path: '/file/log',
@@ -57,6 +75,13 @@ const routes = [
         name: 'LoginLog',
         component: () => import('@/views/system/LoginLog.vue'),
         meta: { title: '系统安全与拦截日志', requiresAuth: true }
+      },
+      // 应用管理
+      {
+        path: '/app-permission',
+        name: 'AppPermission',
+        component: () => import('@/views/system/AppPermission.vue'),
+        meta: { title: '应用', requiresAuth: true }
       },
       // CRUD 管理相关路由
       {
@@ -101,6 +126,18 @@ const routes = [
         name: 'ApiGenerator',
         component: () => import('@/views/api/ApiGenerator.vue'),
         meta: { title: 'API生成器', requiresAuth: true }
+      },
+      {
+        path: '/user/profile',
+        name: 'Profile',
+        component: () => import('@/views/user/Profile.vue'),
+        meta: { title: '个人中心', requiresAuth: true }
+      },
+      {
+        path: '/user/change-password',
+        name: 'ChangePassword',
+        component: () => import('@/views/user/ChangePassword.vue'),
+        meta: { title: '修改密码', requiresAuth: true }
       }
     ]
   }
@@ -111,7 +148,7 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to, from, next) => {
+router.beforeEach((to, from) => {
   if (to.meta.title) {
     document.title = to.meta.title
   }
@@ -120,11 +157,9 @@ router.beforeEach((to, from, next) => {
   const token = userStore.token || localStorage.getItem('token')
 
   if (to.meta.requiresAuth && !token) {
-    next('/login')
+    return '/login'
   } else if ((to.name === 'Login' || to.name === 'Register') && token) {
-    next('/')
-  } else {
-    next()
+    return '/'
   }
 })
 

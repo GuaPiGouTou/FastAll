@@ -49,7 +49,7 @@
                     <FolderOpened v-else />
                   </el-icon>
                   <span class="tree-label">{{ data.groupName }}</span>
-                  <el-badge :value="getGroupApiCount(data.id)" :max="99" class="tree-badge" type="primary" />
+                  <el-badge :value="getGroupApiCount(data)" :max="99" class="tree-badge" type="primary" />
                 </div>
                 <div class="node-actions" @click.stop>
                   <el-dropdown trigger="click">
@@ -61,7 +61,7 @@
                         <el-dropdown-item @click="showEditGroupDialog(data)">
                           <el-icon><Edit /></el-icon>编辑分组
                         </el-dropdown-item>
-                        <el-dropdown-item divided @click="handleDeleteGroup(data)" :disabled="getGroupApiCount(data.id) > 0">
+                        <el-dropdown-item divided @click="handleDeleteGroup(data)" :disabled="getGroupApiCount(data) > 0">
                           <el-icon><Delete /></el-icon>删除分组
                         </el-dropdown-item>
                       </el-dropdown-menu>
@@ -108,7 +108,7 @@
         </div>
 
         <div class="table-container">
-          <el-table :data="apiList" style="width: 100%" @row-click="handleRowClick" @selection-change="handleSelectionChange" highlight-current-row row-class-name="api-row">
+          <el-table :data="apiList" style="width: 100%"  @selection-change="handleSelectionChange" highlight-current-row row-class-name="api-row">
             <el-table-column type="selection" width="50" />
             <el-table-column prop="apiName" label="API 名称" min-width="200">
               <template #default="scope">
@@ -150,8 +150,11 @@
                 <span class="update-time">{{ scope.row.updateTime }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="80" align="center" fixed="right">
+            <el-table-column label="操作" width="160" align="center" fixed="right">
               <template #default="scope">
+                <el-button type="primary" size="small" link @click.stop="handleRowClick(scope.row)" class="detail-btn">
+                  <el-icon><View /></el-icon>详情
+                </el-button>
                 <el-dropdown trigger="click" @click.stop>
                   <el-button type="primary" size="small" link class="more-btn">
                     <el-icon><MoreFilled /></el-icon>
@@ -194,23 +197,25 @@
           />
         </div>
       </div>
+    </div>
 
-      <div class="right-panel" v-if="selectedApi">
-        <div class="detail-header">
-          <div class="detail-title">
-            <span class="api-title-name">{{ apiForm.apiName || 'API 详情' }}</span>
-            <span :class="['method-tag', `method-${apiForm.apiMethod?.toLowerCase()}`]">
-              {{ apiForm.apiMethod }}
-            </span>
-            <span :class="['status-tag', `status-${apiForm.status}`]">
-              <span class="status-dot"></span>
-              {{ getStatusText(apiForm.status) }}
-            </span>
-          </div>
-          <el-button text @click="selectedApi = null" class="close-btn">
-            <el-icon><Close /></el-icon>
-          </el-button>
-        </div>
+    <el-dialog 
+      v-model="showDetailDialog" 
+      :title="apiForm.apiName || 'API 详情'" 
+      width="900px" 
+      :close-on-click-modal="false"
+      class="api-detail-dialog"
+    >
+      <div class="dialog-header-info" v-if="selectedApi">
+        <span :class="['method-tag', `method-${apiForm.apiMethod?.toLowerCase()}`]">
+          {{ apiForm.apiMethod }}
+        </span>
+        <span class="dialog-api-path">/api/dynamic{{ apiForm.apiPath }}</span>
+        <span :class="['status-tag', `status-${apiForm.status}`]">
+          <span class="status-dot"></span>
+          {{ getStatusText(apiForm.status) }}
+        </span>
+      </div>
         
         <el-tabs v-model="activeTab" class="detail-tabs">
           <el-tab-pane name="basic">
@@ -432,25 +437,13 @@
           </el-tab-pane>
         </el-tabs>
 
-        <div class="panel-footer">
-          <el-button @click="handleSave" type="primary">保存</el-button>
-          <el-button @click="handleCopy">复制</el-button>
-          <el-button @click="handleDelete" type="danger">删除</el-button>
-        </div>
-      </div>
-
-      <div class="right-panel empty" v-if="!selectedApi">
-        <div class="empty-content">
-          <el-icon class="empty-icon"><Document /></el-icon>
-          <p class="empty-text">请选择一个 API 查看详情</p>
-          <p class="empty-hint">或点击"新建 API"创建新的接口</p>
-          <el-button type="primary" @click="goToGenerator">
-            <el-icon><Plus /></el-icon>
-            新建 API
-          </el-button>
-        </div>
-      </div>
-    </div>
+      <template #footer>
+        <el-button @click="showDetailDialog = false">关闭</el-button>
+        <el-button @click="handleSave" type="primary">保存</el-button>
+        <el-button @click="handleCopy">复制</el-button>
+        <el-button @click="handleDelete" type="danger">删除</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="showGroupDialog" :title="isEditGroup ? '编辑分组' : '新建分组'" width="450px" class="group-dialog">
       <el-form :model="groupForm" label-width="80px">
@@ -493,7 +486,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { 
   Plus, Delete, Close, FolderOpened, Folder, Document, Search, Edit, 
   Operation, VideoPlay, CopyDocument, MoreFilled, Connection, CircleCheck, 
-  TrendCharts, EditPen, CircleClose
+  TrendCharts, EditPen, CircleClose, View
 } from '@element-plus/icons-vue'
 import * as api from '@/api/apiManagerV2'
 
@@ -528,6 +521,7 @@ const filterStatus = ref('')
 const selectedApiIds = ref([])
 
 const selectedApi = ref(null)
+const showDetailDialog = ref(false)
 const activeTab = ref('basic')
 const apiForm = ref({
   apiName: '',
@@ -632,8 +626,19 @@ const buildTree = (list) => {
   return roots
 }
 
-const getGroupApiCount = (groupId) => {
-  return apiList.value.filter(a => a.groupId === groupId).length
+// 优化后的分组 API 计数 (优先使用后端返回的 apiCount 字段)
+const getGroupApiCount = (data) => {
+  // 优先使用分组节点自带的 apiCount（如果后端返回）
+  if (data.apiCount !== undefined) {
+    return data.apiCount
+  }
+  // 降级：从 groups 平铺列表中获取
+  const group = groups.value.find(g => g.id === data.id)
+  if (group && group.apiCount !== undefined) {
+    return group.apiCount
+  }
+  // 最后回退到前端过滤（可能不准确）
+  return apiList.value.filter(a => a.groupId === data.id).length
 }
 
 const handleGroupClick = (data) => {
@@ -643,8 +648,6 @@ const handleGroupClick = (data) => {
 }
 
 const loadApiList = async () => {
-  // 关键点：selectedGroupId 为空时不要传 groupId=null
-  // 否则 axios 可能把它序列化成字符串 "null"，后端 Long 绑定会出错或过滤结果异常。
   const params = {
     page: currentPage.value,
     size: pageSize.value,
@@ -691,6 +694,7 @@ const onApiDataCenterGroupChange = async (groupId) => {
 
 const handleRowClick = async (row) => {
   selectedApi.value = row
+  activeTab.value = 'basic'
   const res = await api.getApiDetail(row.id)
   if (res.code === 200 || res.code === 0) {
     apiForm.value = {
@@ -705,6 +709,7 @@ const handleRowClick = async (row) => {
     } else {
       loadDataCenterTables(null)
     }
+    showDetailDialog.value = true
   }
 }
 
@@ -744,6 +749,7 @@ const handleOffline = async (row) => {
   }
 }
 
+// 编辑操作：打开详情弹窗
 const handleEdit = async (row) => {
   selectedApi.value = row
   const res = await api.getApiDetail(row.id)
@@ -760,6 +766,9 @@ const handleEdit = async (row) => {
     } else {
       loadDataCenterTables(null)
     }
+    // 关键修复：打开详情弹窗
+    activeTab.value = 'basic'
+    showDetailDialog.value = true
   }
 }
 
@@ -853,7 +862,7 @@ const handleSaveGroup = async () => {
 }
 
 const handleDeleteGroup = async (row) => {
-  const apiCount = getGroupApiCount(row.id)
+  const apiCount = getGroupApiCount(row)
   if (apiCount > 0) {
     ElMessage.warning(`该分组下有 ${apiCount} 个 API，请先移动或删除这些 API`)
     return
@@ -1003,7 +1012,6 @@ const handleGenerateDocs = async () => {
   try {
     const res = await api.generateApiDocs(selectedApiIds.value)
     if (res && (res.code === 200 || res.code === 0)) {
-      // 显示文档内容
       ElMessageBox.alert(res.data, 'API 文档', {
         dangerouslyUseHTMLString: true,
         confirmButtonText: '复制文档',
@@ -1026,7 +1034,6 @@ const handleGenerateSingleDoc = async (row) => {
   try {
     const res = await api.generateApiDoc(row.id)
     if (res && (res.code === 200 || res.code === 0)) {
-      // 显示文档内容
       ElMessageBox.alert(res.data, 'API 文档 - ' + row.apiName, {
         dangerouslyUseHTMLString: true,
         confirmButtonText: '复制文档',
@@ -1054,7 +1061,6 @@ onMounted(() => {
 
 // 如果是从 ApiGenerator 创建成功后带 reload 参数进来，则强制重载列表
 watch(() => route.query.reload, () => {
-  // 列表/统计都重新拉取，避免状态缓存导致的“刷新前有、刷新后没”
   loadStats()
   loadGroups()
   loadApiList()
@@ -1118,7 +1124,7 @@ watch(() => route.query.reload, () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 20px; /* 调整后的合适大小 */
   position: relative;
 }
 
@@ -1226,46 +1232,36 @@ watch(() => route.query.reload, () => {
   overflow: hidden;
 }
 
-.right-panel {
-  width: 520px;
-  background: #fff;
-  border-radius: 16px;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
-  max-height: 100%;
+.center-panel.full-width {
+  width: 100%;
+}
+
+.api-detail-dialog {
+  max-height: 90vh;
   overflow: hidden;
 }
 
-.right-panel.empty {
+.dialog-header-info {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 12px;
+  padding: 16px 0;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #f0f0f0;
 }
 
-.empty-content {
-  text-align: center;
-  padding: 40px;
-}
-
-.empty-icon {
-  font-size: 64px;
-  color: #d1d5db;
-  margin-bottom: 16px;
-  opacity: 0.8;
-}
-
-.empty-text {
-  font-size: 16px;
+.dialog-api-path {
+  font-family: 'Monaco', 'Menlo', monospace;
+  font-size: 14px;
   color: #374151;
-  margin: 0 0 8px;
   font-weight: 500;
 }
 
-.empty-hint {
-  font-size: 13px;
-  color: #9ca3af;
-  margin: 0 0 24px;
+.detail-btn {
+	color: #FFF;
+    font-size: 13px;
+	padding: 8px;
+  margin-right: 8px;
 }
 
 .panel-header {
@@ -1288,7 +1284,7 @@ watch(() => route.query.reload, () => {
 }
 
 .header-icon {
-  font-size: 18px;
+  /* 删除了 font-size: 18px; 恢复正常大小 */
   color: #6366f1;
 }
 

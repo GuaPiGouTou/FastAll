@@ -14,9 +14,23 @@
         :collapse="isCollapse"
         router
       >
-        <el-menu-item index="/data-center">
-          <el-icon><DataAnalysis /></el-icon>
-          <span>数据中心</span>
+        <el-sub-menu index="/data-sub">
+          <template #title>
+            <el-icon><DataAnalysis /></el-icon>
+            <span>数据中心</span>
+          </template>
+          <el-menu-item index="/data-center">
+            <el-icon><Grid /></el-icon>
+            <span>数据表管理</span>
+          </el-menu-item>
+          <el-menu-item index="/data-center/group-manage">
+            <el-icon><FolderOpened /></el-icon>
+            <span>分组管理</span>
+          </el-menu-item>
+        </el-sub-menu>
+        <el-menu-item index="/task/list">
+          <el-icon><Timer /></el-icon>
+          <span>任务管理</span>
         </el-menu-item>
         <el-sub-menu index="/system">
           <template #title>
@@ -24,10 +38,15 @@
             <span>系统管理</span>
           </template>
           <el-menu-item index="/file/manager">文件管理</el-menu-item>
+          <el-menu-item index="/file/import">文件导入</el-menu-item>
           <el-menu-item index="/file/log">归档审计日志</el-menu-item>
           <el-menu-item index="/system/audit">操作审计日志</el-menu-item>
           <el-menu-item index="/system/login-log">登录日志</el-menu-item>
         </el-sub-menu>
+        <el-menu-item index="/app-permission">
+          <el-icon><Monitor /></el-icon>
+          <span>应用</span>
+        </el-menu-item>
         <el-sub-menu index="/crud" v-if="modules.length > 0">
           <template #title>
             <el-icon><Management /></el-icon>
@@ -59,8 +78,9 @@
             <Expand v-if="isCollapse" />
             <Fold v-else />
           </el-icon>
-          <el-breadcrumb separator="/">
+          <el-breadcrumb separator="/" class="header-breadcrumb">
             <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+            <el-breadcrumb-item v-if="pageTitle" class="breadcrumb-current">{{ pageTitle }}</el-breadcrumb-item>
           </el-breadcrumb>
         </div>
         <div class="header-right">
@@ -68,14 +88,14 @@
             v-model="searchQuery"
             placeholder="全局搜索..."
             :prefix-icon="Search"
-            style="width: 200px; margin-right: 20px"
+            class="search-input"
           />
-          <el-badge :value="5" class="nav-item">
-            <el-icon :size="20"><Bell /></el-icon>
+          <el-badge :value="5" class="nav-item bell-badge">
+            <el-icon><Bell /></el-icon>
           </el-badge>
           <el-dropdown trigger="click" @command="handleCommand">
             <div class="user-info nav-item">
-              <el-avatar :size="32" src="/logo.jpg" />
+              <el-avatar :size="36" src="/logo.jpg" />
               <span class="username">{{ userStore.userInfo.username || '管理员' }}</span>
               <el-icon><ArrowDown /></el-icon>
             </div>
@@ -98,21 +118,52 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, onMounted, watch } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '@/store/user'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { 
-  Management, Expand, Fold, Bell, ArrowDown, Search, DataAnalysis, Connection
+  Management, Expand, Fold, Bell, ArrowDown, Search, DataAnalysis, Connection, Timer, Grid, FolderOpened, Monitor
 } from '@element-plus/icons-vue'
 import { getModuleList } from '@/api/crud'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 
 const isCollapse = ref(false)
 const searchQuery = ref('')
 const modules = ref([])
+const pageTitle = ref('')
+
+const updatePageTitle = (path) => {
+  const pathTitleMap = {
+    '/data-center': '数据表管理',
+    '/data-center/group-manage': '分组管理',
+    '/task/list': '任务管理',
+    '/file/manager': '文件管理',
+    '/file/import': '文件导入',
+    '/file/log': '归档审计日志',
+    '/system/audit': '操作审计日志',
+    '/system/login-log': '登录日志',
+    '/system/roles': '角色管理',
+    '/system/permissions': '权限管理',
+    '/system/modules': '模块管理',
+    '/app-permission': '应用',
+    '/tool/api-manager': 'API管理',
+    '/tool/api-generator': 'API生成器',
+    '/user/profile': '个人中心',
+    '/user/change-password': '修改密码'
+  }
+  
+  const title = pathTitleMap[path] || 'FastCRUD'
+  pageTitle.value = title
+  document.title = title + ' - FastCRUD'
+}
+
+watch(() => route.path, (newPath) => {
+  updatePageTitle(newPath)
+}, { immediate: true })
 
 const loadModules = async () => {
   try {
@@ -136,6 +187,10 @@ const handleCommand = (command) => {
       ElMessage.success('已退出登录')
       router.push('/login')
     }).catch(() => {})
+  } else if (command === 'profile') {
+    router.push('/user/profile')
+  } else if (command === 'password') {
+    router.push('/user/change-password')
   } else {
     ElMessage.info(`执行操作: ${command}`)
   }
@@ -235,11 +290,11 @@ onMounted(() => {
 }
 
 .collapse-btn {
-  font-size: 20px;
+  font-size: 40px;
   cursor: pointer;
   color: #64748b;
   transition: all 0.3s ease;
-  padding: 8px;
+  padding: 10px;
   border-radius: 8px;
 }
 
@@ -247,6 +302,19 @@ onMounted(() => {
   color: #818cf8;
   background-color: #f1f5f9;
   transform: scale(1.05);
+}
+
+.header-breadcrumb {
+  font-size: 15px;
+}
+
+.header-breadcrumb :deep(.el-breadcrumb__item) {
+  font-size: 15px;
+}
+
+.breadcrumb-current {
+  font-weight: 600;
+  color: #667eea !important;
 }
 
 .header-right {
@@ -268,6 +336,43 @@ onMounted(() => {
   background-color: #f1f5f9;
 }
 
+.nav-icon {
+  cursor: pointer;
+  color: #64748b;
+  padding: 10px;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.nav-icon:hover {
+  color: #818cf8;
+  background-color: #f1f5f9;
+}
+
+.search-input {
+  width: 240px;
+  margin-right: 15px;
+}
+
+.search-input :deep(.el-input__wrapper) {
+  border-radius: 20px;
+  padding: 0 15px;
+  box-shadow: 0 0 0 1px #e2e8f0;
+}
+
+.search-input :deep(.el-input__inner) {
+  font-size: 15px;
+}
+
+.search-input :deep(.el-input__prefix) {
+  font-size: 18px;
+  color: #64748b;
+}
+
+.bell-badge {
+  margin-right: 8px;
+}
+
 .user-info {
   display: flex;
   align-items: center;
@@ -275,8 +380,8 @@ onMounted(() => {
 }
 
 .username {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 15px;
+  font-weight: 600;
   color: #334155;
 }
 

@@ -24,7 +24,6 @@ public class DataCenterTableInitializer implements CommandLineRunner {
     public void run(String... args) throws Exception {
         try {
             checkAndCreateDataCenterTable();
-            checkAndCreateDataTableGroup();
         } catch (Exception e) {
             log.error("初始化数据中心表失败", e);
         }
@@ -82,35 +81,6 @@ public class DataCenterTableInitializer implements CommandLineRunner {
             }
         } catch (Exception e) {
             log.error("添加缺失列失败", e);
-        }
-    }
-    
-    private void checkAndCreateDataTableGroup() {
-        try {
-            String checkSql = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'data_table_group'";
-            Integer count = jdbcTemplate.queryForObject(checkSql, Integer.class);
-            
-            if (count == null || count == 0) {
-                log.info("data_table_group 表不存在，开始创建...");
-                jdbcTemplate.execute(
-                    "CREATE TABLE IF NOT EXISTS `data_table_group` (" +
-                    "  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID'," +
-                    "  `group_name` varchar(100) NOT NULL COMMENT '分组名称'," +
-                    "  `group_code` varchar(50) DEFAULT NULL COMMENT '分组编码'," +
-                    "  `parent_id` bigint DEFAULT NULL COMMENT '父分组ID'," +
-                    "  `sort_order` int DEFAULT 0 COMMENT '排序'," +
-                    "  `status` tinyint DEFAULT 1 COMMENT '状态: 1-正常 0-禁用'," +
-                    "  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间'," +
-                    "  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间'," +
-                    "  PRIMARY KEY (`id`)" +
-                    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据表分组'"
-                );
-                log.info("data_table_group 表创建成功");
-            } else {
-                log.info("data_table_group 表已存在");
-            }
-        } catch (Exception e) {
-            log.error("检查/创建 data_table_group 表失败", e);
         }
     }
     
